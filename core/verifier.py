@@ -59,7 +59,13 @@ def verify_explanation(
         for f in findings
         if f.value_normalized is not None
     }
-    found_numbers = _extract_numbers(text)
+    text_for_numbers = text
+    for f in findings:
+        meaning = getattr(getattr(f, "test", None), "plain_meaning_en", None)
+        if meaning:
+            text_for_numbers = text_for_numbers.replace(meaning, " ")
+
+    found_numbers = _extract_numbers(text_for_numbers)
     unexpected_numbers = [
         num for num in found_numbers
         if not any(abs(num - allowed) < 1e-3 for allowed in allowed_numbers)

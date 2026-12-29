@@ -6,3 +6,20 @@ __pycache__/
 *.sqlite3
 .venv/
 venv/
+
+# Datasets, medical images, and model artifacts (never commit)
+data/*
+!data/README.md
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.dcm
+*.nii
+*.nii.gz
+CheXpert*/
+CheXphoto*/
+*.zip
+*.tar.gz
+

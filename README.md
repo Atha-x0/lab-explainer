@@ -10,21 +10,38 @@ app_file: app.py
 pinned: false
 ---
 
-# Rule-Grounded Multilingual Lab Report Explainer
+# Grounded Multilingual Explanation of Lab Reports and Chest X-ray Photographs
 
-A neuro-symbolic web system where a deterministic PostgreSQL-backed **Rule Engine** decides all medical facts (`finding` rows), a free **LLM fallback chain** generates plain-language explanations in English, Hindi, or Marathi from those facts alone, and a **Verifier** checks numeric faithfulness, flag consistency, required headers, and clinical safety before display.
+**Version 3 (B.Tech AIML Final Year Research Prototype)**
 
-> **Disclaimer:** This tool is an educational/research prototype and **not** a medical device or diagnosis. Always consult your doctor.
+> *"A checked source decides the facts; the LLM only explains them."*
+
+- **Module 1 (Lab Values):** Fasting glucose, 2-hour OGTT glucose, and HbA1c. A deterministic PostgreSQL-backed **Rule Engine** decides all `finding` rows. (LFT, CBC, and Lipid are future work.)
+- **Module 2 (Chest X-ray Photographs — main ML work):** Phone photo of an adult frontal chest X-ray film. A **trained ML model** outputs predictions for 3 findings (`cardiomegaly`, `pleural effusion`, `consolidation`), calibration, abstention (`"can't tell"`), and a **Grad-CAM** attention heatmap.
+- **Explanation & Verifier:** A free LLM fallback chain (Gemini, Groq, OpenRouter) explains the verified facts in English, Hindi, or Marathi. A deterministic verifier checks numbers, decisions, uncertainty/negation phrasing, required headers, and banned claims before display.
+
+> **Safety Notice:** This tool is an educational/research prototype and **not** a medical device or diagnosis. It does not recommend medicines or doses, does not claim an X-ray is "normal", and must not be used for real patient decisions. Always consult a qualified clinician.
 
 ## Project Structure
-- `app.py` — Streamlit web app (Manual Add, Local OCR + Confirm, Results, Trends)
-- `sql/schema.sql` — PostgreSQL schema (Supabase-compatible)
-- `sql/seed_rules.sql` — Placeholder draft rules for glucose & HbA1c (must be clinician-reviewed)
+- `app.py` — Streamlit web app (Consent, Lab Values, X-ray Upload/Crop/Retake, Results, Grad-CAM, Trends)
 - `core/` — DB, unit conversion, rule engine, prompt builder, LLM adapter, verifier, safe templates, local OCR
-- `packages.txt` — System dependency (`tesseract-ocr`) for Hugging Face Spaces photo OCR
-- `tests/` — `pytest` suite
+- `ml/` — Module 2 ML pipeline (split, dataset, photo augmentations, training, calibration, abstention, quality gate, Grad-CAM)
+- `sql/` — PostgreSQL schema (Supabase-compatible) and draft seed rules
+- `eval/` — Experiment scripts (`E1`–`E7`) and synthetic test case exports
+- `tests/` — `pytest` test suite
+- `notebooks/` — Kaggle / Google Colab GPU notebooks for Module 2 training
+- `data/` — Local dataset placeholder (gitignored; never commit images or datasets)
 
-## Running Tests
+## Setup & Tests
 ```bash
+pip install -r requirements.txt
+# Optional, for Module 2 ML training/inference:
+pip install -r requirements-ml.txt
+
 pytest -v
 ```
+
+## Privacy & Dataset Rules
+- Never commit dataset archives, patient images, API keys, or `.env` files.
+- Never upload real patient images or dataset images to free LLM APIs.
+- All real-world Indian film collection requires institutional ethics approval, written consent, de-identification, and radiologist labels.

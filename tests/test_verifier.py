@@ -83,3 +83,36 @@ def test_safe_templates_pass_verifier_in_all_languages(sample_findings):
         tpl = build_safe_template(findings, language=lang)
         res = verify_explanation(session, tpl, findings, language=lang)
         assert res.passed is True, f"Template failed for {lang}: {res.reasons}"
+
+
+def test_verifier_allows_number_only_inside_plain_meaning_en():
+    from sqlalchemy import create_engine, select
+    from core.db import get_session_factory, init_db, seed_prototype_data
+    from core.models import ReportValue, TestCatalog
+    from core.rules import evaluate_report_value
+    from core.verifier import verify_explanation
+
+    eng = create_engine("sqlite:///:memory:")
+    init_db(eng)
+    SessionLocal = get_session_factory(eng)
+    with SessionLocal() as s:
+        seed_prototype_data(s)
+        gluc = s.scalar(select(TestCatalog).where(TestCatalog.name.ilike("%glucose%")))
+        gluc.plain_meaning_en = "Blood sugar level after fasting for at least 8 hours."
+        s.commit()
+
+        rv = ReportValue(report_id=1, test_id=gluc.test_id, value=88, unit="mg/dL")
+        f = evaluate_report_value(s, rv, sex="any", age=35)
+        f.test = gluc
+
+        ok_text = (
+            "SUMMARY:\nYour value is 88 mg/dL (normal).\n\n"
+            "EACH_TEST:\n- Fasting plasma glucose: 88 mg/dL (normal). "
+            "Blood sugar level after fasting for at least 8 hours.\n\n"
+            "QUESTIONS_FOR_DOCTOR:\n- Any follow-up?\n\n"
+            "WHEN_TO_SEEK_URGENT_HELP:\n- If unwell."
+        )
+        assert verify_explanation(s, ok_text, [f], language="English").numbers_ok is True
+
+        bad_text = ok_text.replace("Your value is 88 mg/dL", "Your value is 88 mg/dL, repeat in 8 days")
+        assert verify_explanation(s, bad_text, [f], language="English").numbers_ok is False

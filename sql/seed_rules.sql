@@ -70,7 +70,7 @@ FROM test_catalog t, rule_source s WHERE t.name = 'HbA1c' LIMIT 1;
 
 -- Default LLM fallback configuration (verify current free-tier model names)
 INSERT INTO llm_config (provider, model_name, priority, enabled, notes) VALUES
-  ('gemini', 'gemini-2.5-flash', 1, TRUE, 'Primary free tier via Google AI Studio'),
-  ('groq', 'llama-3.3-70b-versatile', 2, TRUE, 'Fast open-model fallback on Groq free tier'),
-  ('openrouter', 'meta-llama/llama-3.3-70b-instruct:free', 3, TRUE, 'Extra free-tier redundancy'),
+  ('gemini', 'gemini-3.5-flash-lite', 1, TRUE, 'Primary free tier via Google AI Studio'),
+  ('groq', 'openai/gpt-oss-20b', 2, TRUE, 'Fast open-model fallback on Groq free tier'),
+  ('openrouter', 'openrouter/free', 3, TRUE, 'Extra free-tier redundancy'),
   ('ollama', 'qwen2.5:7b-instruct', 4, FALSE, 'Private local option for consented data');

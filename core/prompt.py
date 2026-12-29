@@ -1,10 +1,10 @@
 """Prompt builder and plain-text section parser (Section 7.3)."""
 
-from typing import Sequence
+from typing import Optional, Sequence
 
 from core.models import Finding, TestCatalog
 
-PROMPT_VERSION = "v1.0"
+PROMPT_VERSION = "v1.1"
 REQUIRED_HEADERS = (
     "SUMMARY:",
     "EACH_TEST:",
@@ -36,9 +36,17 @@ def format_findings_lines(findings: Sequence[Finding]) -> list[str]:
     return lines
 
 
-def build_prompt(findings: Sequence[Finding], language: str) -> str:
+def build_prompt(
+    findings: Sequence[Finding],
+    language: str,
+    flag_words: Optional[dict[str, str]] = None,
+) -> str:
     """Build the grounded plain-text prompt matching Section 7.3."""
     findings_block = "\n".join(format_findings_lines(findings))
+    flag_hint = ""
+    if flag_words:
+        pairs = ", ".join(f"{k} -> {v}" for k, v in flag_words.items())
+        flag_hint = f"- Use these exact {language} flag words: {pairs}.\n"
     return (
         "ROLE: You explain lab results to a non-medical person in simple words.\n"
         "RULES:\n"
@@ -47,6 +55,7 @@ def build_prompt(findings: Sequence[Finding], language: str) -> str:
         "- Never say a doctor is wrong. Suggest asking the doctor.\n"
         "- Repeat each number exactly as given.\n"
         f"- Language: {language}. Short sentences. Simple words.\n"
+        f"{flag_hint}"
         "FINDINGS:\n"
         f"{findings_block}\n"
         "OUTPUT HEADERS (use exactly):\n"

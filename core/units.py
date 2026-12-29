@@ -32,6 +32,9 @@ def convert_to_canonical(
     if clean_from.lower() == canonical.lower():
         return round(float(value), 4), test.canonical_unit
 
+    if clean_from.lower() == "mmol/mol" and canonical == "%":
+        return round(0.0915 * float(value) + 2.15, 4), test.canonical_unit
+
     conversion = session.scalar(
         select(UnitConversion).where(
             UnitConversion.test_id == test_id,

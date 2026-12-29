@@ -38,7 +38,7 @@ _TEST_ALIASES: list[tuple[str, tuple[str, ...], str]] = [
     ),
     (
         "2-hour post-load glucose (OGTT)",
-        ("2-hour post-load glucose", "ogtt", "postprandial", "ppbs", "pp glucose", "post-load"),
+        ("2-hour post-load glucose", "ogtt", "post-load"),
         "mg/dL",
     ),
     (
@@ -115,6 +115,27 @@ def _normalize_unit(raw_unit: Optional[str], default_unit: str) -> str:
     if lower == "%":
         return "%"
     return default_unit
+
+
+_UNSUPPORTED_TEST_ALIASES: list[tuple[str, tuple[str, ...]]] = [
+    (
+        "PPBS / Post-meal glucose",
+        ("postprandial", "ppbs", "pp glucose", "post-meal", "post meal"),
+    ),
+]
+
+
+def find_unsupported_tests(text: str) -> list[str]:
+    """Return canonical labels for recognized but unsupported tests (e.g. PPBS)."""
+    found: list[str] = []
+    for raw_line in text.splitlines():
+        lower_line = raw_line.strip().lower()
+        if not lower_line:
+            continue
+        for label, aliases in _UNSUPPORTED_TEST_ALIASES:
+            if label not in found and any(alias in lower_line for alias in aliases):
+                found.append(label)
+    return found
 
 
 def parse_lab_values_from_text(text: str) -> list[ParsedLabCandidate]:

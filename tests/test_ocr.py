@@ -11,6 +11,7 @@ def test_parse_lab_values_from_ocr_text():
         "Fasting Plasma Glucose   132 mg/dL   Ref: 70 - 100\n"
         "HbA1c                    7.2 %       4.0 - 5.6\n"
         "PPBS (Postprandial)      185 mg/dL   < 140\n"
+        "2-hour post-load glucose (OGTT) 185 mg/dL\n"
     )
     parsed = parse_lab_values_from_text(sample_text)
     by_name = {item.test_name: item for item in parsed}

@@ -63,21 +63,21 @@ def seed_prototype_data(session: Session) -> None:
         loinc_code="1558-6",
         canonical_unit="mg/dL",
         panel="glucose",
-        plain_meaning_en="Blood sugar level after fasting for at least 8 hours.",
+        plain_meaning_en="Blood sugar level after fasting for at least eight hours.",
     )
     ogtt = TestCatalog(
         name="2-hour post-load glucose (OGTT)",
         loinc_code="1521-4",
         canonical_unit="mg/dL",
         panel="glucose",
-        plain_meaning_en="Blood sugar level 2 hours after a glucose drink.",
+        plain_meaning_en="Blood sugar level two hours after a glucose drink.",
     )
     hba1c = TestCatalog(
         name="HbA1c",
         loinc_code="4548-4",
         canonical_unit="%",
         panel="glucose",
-        plain_meaning_en="Average blood sugar over roughly the past 2 to 3 months.",
+        plain_meaning_en="Average blood sugar over roughly the past two to three months.",
     )
     session.add_all([fpg, ogtt, hba1c])
     session.flush()
@@ -203,21 +203,21 @@ def seed_prototype_data(session: Session) -> None:
         [
             LLMConfig(
                 provider="gemini",
-                model_name="gemini-2.5-flash",
+                model_name="gemini-3.5-flash-lite",
                 priority=1,
                 enabled=True,
                 notes="Primary free tier via Google AI Studio",
             ),
             LLMConfig(
                 provider="groq",
-                model_name="llama-3.3-70b-versatile",
+                model_name="openai/gpt-oss-20b",
                 priority=2,
                 enabled=True,
                 notes="Fast open-model fallback on Groq free tier",
             ),
             LLMConfig(
                 provider="openrouter",
-                model_name="meta-llama/llama-3.3-70b-instruct:free",
+                model_name="openrouter/free",
                 priority=3,
                 enabled=True,
                 notes="Extra free-tier redundancy",

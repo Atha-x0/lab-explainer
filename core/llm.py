@@ -1,14 +1,31 @@
 """LLM Provider Adapter with database-driven fallback chain (Section 7.1 & 7.2)."""
 
+import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 import httpx
+from dotenv import load_dotenv
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core.models import LLMConfig
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+
+def _sanitize_error(message: str) -> str:
+    """Redact API keys from error messages before logging or raising."""
+    sanitized = re.sub(r"([?&]key=)[^&\s]+", r"\1[REDACTED]", message)
+    for env_var in ("GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        secret = os.getenv(env_var, "").strip()
+        if secret:
+            sanitized = sanitized.replace(secret, "[REDACTED]")
+    return sanitized
 
 
 class AllProvidersFailedError(RuntimeError):
@@ -20,6 +37,8 @@ class LLMResponse:
     provider: str
     model_name: str
     text: str
+    finish_reason: Optional[str] = None
+    usage: Optional[dict] = None
 
 
 ProviderCaller = Callable[[str, str, float], str]
@@ -32,12 +51,24 @@ def _call_gemini(prompt: str, model_name: str, timeout: float) -> str:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.2},
+        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 1024},
     }
     resp = httpx.post(url, json=payload, timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"]
+    cand = data["candidates"][0]
+    text = _ModelText(cand["content"]["parts"][0]["text"])
+    text.finish_reason = cand.get("finishReason")
+    text.usage = data.get("usageMetadata")
+    return text
+
+
+class _ModelText(str):
+    """String subclass carrying metadata returned by the provider."""
+
+    actual_model: Optional[str] = None
+    finish_reason: Optional[str] = None
+    usage: Optional[dict] = None
 
 
 def _call_openai_compatible(base_url: str, api_key: str, prompt: str, model_name: str, timeout: float) -> str:
@@ -46,11 +77,17 @@ def _call_openai_compatible(base_url: str, api_key: str, prompt: str, model_name
         "model": model_name,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.2,
+        "max_tokens": 1024,
     }
     resp = httpx.post(f"{base_url}/chat/completions", json=payload, headers=headers, timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
-    return data["choices"][0]["message"]["content"]
+    choice = data["choices"][0]
+    text = _ModelText(choice["message"]["content"])
+    text.actual_model = data.get("model")
+    text.finish_reason = choice.get("finish_reason")
+    text.usage = data.get("usage")
+    return text
 
 
 def _call_groq(prompt: str, model_name: str, timeout: float) -> str:
@@ -100,14 +137,27 @@ def generate_with_fallback(
     for cfg in configs:
         caller = active_callers.get(cfg.provider)
         if caller is None:
-            errors.append(f"{cfg.provider}: no adapter registered")
+            msg = f"{cfg.provider}: no adapter registered"
+            logger.warning("LLM provider skipped: %s", msg)
+            errors.append(msg)
             continue
         try:
             text = caller(prompt, cfg.model_name, timeout)
             if text and text.strip():
-                return LLMResponse(provider=cfg.provider, model_name=cfg.model_name, text=text.strip())
-            errors.append(f"{cfg.provider}: empty response")
+                actual_model = getattr(text, "actual_model", None) or cfg.model_name
+                return LLMResponse(
+                    provider=cfg.provider,
+                    model_name=actual_model,
+                    text=text.strip(),
+                    finish_reason=getattr(text, "finish_reason", None),
+                    usage=getattr(text, "usage", None),
+                )
+            msg = f"{cfg.provider}: empty response"
+            logger.warning("LLM provider failed: %s", msg)
+            errors.append(msg)
         except Exception as exc:  # noqa: BLE001 - fallback to next provider on any failure
-            errors.append(f"{cfg.provider} ({cfg.model_name}): {exc}")
+            msg = _sanitize_error(f"{cfg.provider} ({cfg.model_name}): {exc}")
+            logger.warning("LLM provider failed: %s", msg)
+            errors.append(msg)
 
     raise AllProvidersFailedError("All LLM providers failed: " + "; ".join(errors))

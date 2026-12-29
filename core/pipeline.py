@@ -1,13 +1,15 @@
 """End-to-end lab report explanation pipeline (Tasks 7-9)."""
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from typing import Optional, Sequence
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core.llm import AllProvidersFailedError, ProviderCaller, generate_with_fallback
-from core.models import Explanation, Finding, Report, ReportValue, Verification
+from core.models import Explanation, Finding, Report, ReportValue, Verification, VerifierLexicon
 from core.prompt import PROMPT_VERSION, build_prompt, parse_sections
 from core.rules import evaluate_report_value
 from core.templates import build_safe_template
@@ -104,7 +106,19 @@ def run_explanation_pipeline(
         )
         findings.append(finding)
 
-    prompt = build_prompt(findings, language=language)
+    lang_key = language.strip().lower()
+    flag_words: dict[str, str] = {}
+    for f in findings:
+        if f.flag and f.flag not in flag_words:
+            lex = session.scalar(
+                select(VerifierLexicon).where(
+                    VerifierLexicon.language == lang_key,
+                    VerifierLexicon.entry_type == f"flag_{f.flag}",
+                )
+            )
+            if lex is not None:
+                flag_words[f.flag] = lex.phrase
+    prompt = build_prompt(findings, language=language, flag_words=flag_words or None)
 
     attempts = 0
     chosen_text = ""
@@ -117,17 +131,39 @@ def run_explanation_pipeline(
         attempts = attempt
         try:
             llm_resp = generate_with_fallback(session, prompt, callers=callers)
-        except AllProvidersFailedError:
+        except AllProvidersFailedError as exc:
+            logging.getLogger(__name__).warning("All LLM providers failed, using fallback template: %s", exc)
             break
 
         verif = verify_explanation(session, llm_resp.text, findings, language=language)
         last_verif = verif
+        logging.getLogger(__name__).warning(
+            "Attempt %d (%s, %s/%s): finish_reason=%s, usage=%s, len=%d, passed=%s, reasons=%s",
+            attempt,
+            language,
+            llm_resp.provider,
+            llm_resp.model_name,
+            llm_resp.finish_reason,
+            llm_resp.usage,
+            len(llm_resp.text),
+            verif.passed,
+            verif.reasons,
+        )
         if verif.passed:
             chosen_text = llm_resp.text
             chosen_provider = llm_resp.provider
             chosen_model = llm_resp.model_name
             final_status = "pass"
             break
+        logging.getLogger(__name__).warning(
+            "Rejected attempt %d (%s, %s/%s): reasons=%s | text=%s",
+            attempt,
+            language,
+            llm_resp.provider,
+            llm_resp.model_name,
+            verif.reasons,
+            llm_resp.text,
+        )
 
     if final_status != "pass":
         chosen_text = build_safe_template(findings, language=language)
