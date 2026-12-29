@@ -59,7 +59,9 @@ def main() -> None:
         tests = session.scalars(select(TestCatalog).order_by(TestCatalog.test_id.asc())).all()
         test_by_name = {t.name: t for t in tests}
 
-    tab_explain, tab_trends = st.tabs(["Explain Lab Report", "Trends"])
+    tab_explain, tab_xray, tab_trends = st.tabs(
+        ["Explain Lab Report", "Chest X-ray (V3 Research)", "Trends"]
+    )
 
     with tab_explain:
         col_meta1, col_meta2, col_meta3, col_meta4, col_meta5 = st.columns(5)
@@ -362,6 +364,79 @@ def main() -> None:
                         st.write(sections.get("WHEN_TO_SEEK_URGENT_HELP", ""))
                     except UnknownUnitError as exc:
                         st.error(str(exc))
+
+    with tab_xray:
+        st.subheader("Chest X-ray Photograph Analysis (Research Prototype)")
+        st.info(
+            "**Module 2 (V3 Research Prototype):** Checks only 3 findings "
+            "(`cardiomegaly`, `pleural effusion`, `consolidation`) on phone photos of frontal adult chest X-rays. "
+            "It **never** diagnoses, never says an X-ray is \"normal\", and **never** sends uploaded images to external LLM APIs."
+        )
+
+        consent_ok = st.checkbox(
+            "I confirm this is a research test (or consented photo) and I have removed/cropped any patient name, ID, or hospital label.",
+            value=False,
+        )
+        xray_lang = st.selectbox(
+            "X-ray Explanation Language",
+            ["English", "Hindi", "Marathi"],
+            key="xray_lang",
+        )
+        uploaded_xray = st.file_uploader(
+            "Upload frontal chest X-ray film photo (PNG/JPG)",
+            type=["png", "jpg", "jpeg"],
+            key="xray_uploader",
+        )
+
+        if uploaded_xray is not None:
+            from PIL import Image
+            from ml.quality_gate import check_xray_quality
+            from core.xray_explainer import FIXED_SAFETY_LINE
+
+            raw_img = Image.open(uploaded_xray).convert("RGB")
+            w, h = raw_img.size
+            st.markdown("#### Crop Out Name / Header Area")
+            c1, c2, c3, c4 = st.columns(4)
+            crop_top = c1.slider("Crop top %", 0, 40, 10, key="crop_top")
+            crop_bottom = c2.slider("Crop bottom %", 0, 40, 0, key="crop_bottom")
+            crop_left = c3.slider("Crop left %", 0, 40, 0, key="crop_left")
+            crop_right = c4.slider("Crop right %", 0, 40, 0, key="crop_right")
+
+            left_px = int(w * crop_left / 100)
+            top_px = int(h * crop_top / 100)
+            right_px = max(left_px + 1, int(w * (100 - crop_right) / 100))
+            bottom_px = max(top_px + 1, int(h * (100 - crop_bottom) / 100))
+            cropped = raw_img.crop((left_px, top_px, right_px, bottom_px))
+            st.image(cropped, caption="Cropped preview (not saved to disk or sent to LLM)", width=360)
+
+            if not consent_ok:
+                st.warning("Please confirm the consent & name-removal checkbox above before checking the image.")
+            elif st.button("Run Quality Gate & Check Model"):
+                q_res = check_xray_quality(cropped)
+                if not q_res.accepted:
+                    st.error(f"**Retake requested (`{q_res.status}`):** {q_res.message}")
+                    st.caption(
+                        f"Blur score: `{q_res.blur_score}` | Brightness: `{q_res.mean_brightness}` | "
+                        f"Colorfulness: `{q_res.colorfulness}`"
+                    )
+                else:
+                    st.success("Image passed basic blur, exposure, and X-ray color checks.")
+                    ckpt_path = os.getenv(
+                        "XRAY_CHECKPOINT_PATH",
+                        "checkpoints/densenet121_robust_ignore_best.pt",
+                    )
+                    if not os.path.exists(ckpt_path):
+                        st.warning(
+                            f"Trained model checkpoint not found at `{ckpt_path}`. "
+                            "Train the DenseNet-121 baseline and robust models in **Google Colab** using "
+                            "`notebooks/colab_train_v3.md` / `ml/train.py`, then place the frozen checkpoint there."
+                        )
+                    else:
+                        st.info(
+                            f"Checkpoint detected at `{ckpt_path}`. Connect `core.xray_pipeline.process_xray_study` "
+                            "with your frozen validation temperature & thresholds to run inference and Grad-CAM."
+                        )
+                st.caption(f"**Safety Note:** {FIXED_SAFETY_LINE}")
 
     with tab_trends:
         st.subheader("Saved Test Trends")

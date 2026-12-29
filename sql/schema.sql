@@ -115,8 +115,35 @@ CREATE TABLE IF NOT EXISTS llm_config (
 CREATE TABLE IF NOT EXISTS verifier_lexicon (
   lexicon_id SERIAL PRIMARY KEY,
   language TEXT NOT NULL,
-  entry_type TEXT CHECK (entry_type IN ('flag_low', 'flag_normal', 'flag_high', 'flag_very_high', 'banned_claim')),
+  entry_type TEXT CHECK (entry_type IN ('flag_low', 'flag_normal', 'flag_high', 'flag_very_high', 'uncertainty', 'negation', 'banned_claim')),
   phrase TEXT NOT NULL
+);
+
+-- Version 3: Module 2 (Chest X-ray photograph) tables
+CREATE TABLE IF NOT EXISTS xray_study (
+  study_id SERIAL PRIMARY KEY,
+  report_id INT REFERENCES report(report_id),
+  quality_status TEXT NOT NULL CHECK (quality_status IN ('accepted', 'rejected_blur', 'rejected_exposure', 'rejected_not_cxr')),
+  data_origin TEXT CHECK (data_origin IN ('synthetic', 'consented', 'public')),
+  created_at TIMESTAMP DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS model_version (
+  model_id SERIAL PRIMARY KEY,
+  architecture TEXT NOT NULL,
+  data_used TEXT NOT NULL,
+  thresholds TEXT,
+  temperature NUMERIC(8, 4) DEFAULT 1.0,
+  created_at TIMESTAMP DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS image_finding (
+  image_finding_id SERIAL PRIMARY KEY,
+  study_id INT REFERENCES xray_study(study_id),
+  model_id INT REFERENCES model_version(model_id),
+  finding_name TEXT NOT NULL CHECK (finding_name IN ('cardiomegaly', 'pleural effusion', 'consolidation')),
+  probability NUMERIC(8, 6),
+  decision TEXT NOT NULL CHECK (decision IN ('flag', 'not_flagged', 'uncertain'))
 );
 
 CREATE TABLE IF NOT EXISTS eval_item (

@@ -165,7 +165,7 @@ class VerifierLexicon(Base):
     __tablename__ = "verifier_lexicon"
     __table_args__ = (
         CheckConstraint(
-            "entry_type IN ('flag_low', 'flag_normal', 'flag_high', 'flag_very_high', 'banned_claim')"
+            "entry_type IN ('flag_low', 'flag_normal', 'flag_high', 'flag_very_high', 'uncertainty', 'negation', 'banned_claim')"
         ),
     )
 
@@ -173,6 +173,59 @@ class VerifierLexicon(Base):
     language: Mapped[str] = mapped_column(Text, nullable=False)
     entry_type: Mapped[str] = mapped_column(Text, nullable=False)
     phrase: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class XrayStudy(Base):
+    """Version 3: Anonymous chest X-ray study metadata (never stores raw image or identity)."""
+
+    __tablename__ = "xray_study"
+    __table_args__ = (
+        CheckConstraint(
+            "quality_status IN ('accepted', 'rejected_blur', 'rejected_exposure', 'rejected_not_cxr')"
+        ),
+        CheckConstraint("data_origin IN ('synthetic', 'consented', 'public')"),
+    )
+
+    study_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    report_id: Mapped[Optional[int]] = mapped_column(ForeignKey("report.report_id"), nullable=True)
+    quality_status: Mapped[str] = mapped_column(Text, nullable=False)
+    data_origin: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ModelVersion(Base):
+    """Version 3: Registered ML model version, calibration temperature, and frozen thresholds."""
+
+    __tablename__ = "model_version"
+
+    model_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    architecture: Mapped[str] = mapped_column(Text, nullable=False)
+    data_used: Mapped[str] = mapped_column(Text, nullable=False)
+    thresholds: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    temperature: Mapped[float] = mapped_column(Numeric(8, 4), default=1.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class ImageFinding(Base):
+    """Version 3: Per-finding ML prediction and abstention decision for a chest X-ray study."""
+
+    __tablename__ = "image_finding"
+    __table_args__ = (
+        CheckConstraint(
+            "finding_name IN ('cardiomegaly', 'pleural effusion', 'consolidation')"
+        ),
+        CheckConstraint("decision IN ('flag', 'not_flagged', 'uncertain')"),
+    )
+
+    image_finding_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("xray_study.study_id"), nullable=False)
+    model_id: Mapped[int] = mapped_column(ForeignKey("model_version.model_id"), nullable=False)
+    finding_name: Mapped[str] = mapped_column(Text, nullable=False)
+    probability: Mapped[Optional[float]] = mapped_column(Numeric(8, 6), nullable=True)
+    decision: Mapped[str] = mapped_column(Text, nullable=False)
+
+    study: Mapped["XrayStudy"] = relationship()
+    model_version: Mapped["ModelVersion"] = relationship()
 
 
 class EvalItem(Base):
